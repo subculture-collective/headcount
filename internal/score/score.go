@@ -36,7 +36,10 @@ const (
 	newAccountAge   = 30 * 24 * time.Hour
 	lowQuotient     = 15
 	restoreQuotient = 30
-	spikeThreshold  = 0.08
+	// coldRestoreAfter gives each cold channel a fully observed stream on a
+	// schedule; without chat its quotient cannot reach restoreQuotient.
+	coldRestoreAfter = 7 * 24 * time.Hour
+	spikeThreshold   = 0.08
 )
 
 type Scorer struct {
@@ -104,7 +107,7 @@ func (s *Scorer) runOnce(ctx context.Context) error {
 			return err
 		}
 	}
-	demoted, restored, err := s.store.ApplyTiers(ctx, lowQuotient, restoreQuotient)
+	demoted, restored, err := s.store.ApplyTiers(ctx, lowQuotient, restoreQuotient, coldRestoreAfter)
 	if err != nil {
 		return err
 	}

@@ -54,8 +54,10 @@ Channels move between tiers:
 - **tracked:** has been in the top 200.
 - **cold:** out of the top 200 for 7+ days with at least 5 scored streams and a
   channel quotient under 15. Polled every 10 minutes; chat is not joined. A
-  cold channel returns to tracked if its quotient reaches 30, and to hot when it
-  re-enters the top 200. Channels are never deleted.
+  cold channel returns to tracked after 7 days or when its quotient reaches 30,
+  and to hot when it re-enters the top 200. A restored channel can go cold
+  again only after a stream that started after the restore has been scored.
+  Channels are never deleted.
 
 ## Scoring
 

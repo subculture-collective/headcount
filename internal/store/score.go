@@ -385,17 +385,26 @@ func (s *Store) UpdateChannelQuotient(ctx context.Context, channelID int64) erro
 
 // ApplyTiers demotes channels that have stayed out of the top list for a week
 // and repeatedly scored low, and restores cold channels whose quotient rose.
-func (s *Store) ApplyTiers(ctx context.Context, lowQuotient, restoreQuotient float64) (demoted, restored int64, err error) {
+// Cold channels have no chat, so their quotient rarely rises: each one is also
+// restored once restoreAfter has passed since its demotion, and it cannot be
+// demoted again until a stream that started after the restore has a final score.
+func (s *Store) ApplyTiers(ctx context.Context, lowQuotient, restoreQuotient float64, restoreAfter time.Duration) (demoted, restored int64, err error) {
 	tag, err := s.Pool.Exec(ctx, `
-		UPDATE channels c SET tier = 'cold'
+		UPDATE channels c SET tier = 'cold', cold_changed_at = now()
 		WHERE tier = 'tracked' AND last_top_at < now() - interval '7 days'
 		  AND quotient < $1 AND quotient_confidence >= 0.5
-		  AND (SELECT count(*) FROM stream_scores sc WHERE sc.channel_id = c.id AND sc.final) >= 5`, lowQuotient)
+		  AND (SELECT count(*) FROM stream_scores sc WHERE sc.channel_id = c.id AND sc.final) >= 5
+		  AND (c.cold_changed_at IS NULL OR EXISTS (
+			SELECT 1 FROM streams st JOIN stream_scores sc ON sc.stream_id = st.id AND sc.final
+			WHERE st.channel_id = c.id AND st.started_at > c.cold_changed_at))`, lowQuotient)
 	if err != nil {
 		return 0, 0, err
 	}
 	demoted = tag.RowsAffected()
-	tag, err = s.Pool.Exec(ctx, `UPDATE channels SET tier = 'tracked' WHERE tier = 'cold' AND quotient >= $1`, restoreQuotient)
+	tag, err = s.Pool.Exec(ctx, `
+		UPDATE channels SET tier = 'tracked', cold_changed_at = now()
+		WHERE tier = 'cold' AND (quotient >= $1 OR cold_changed_at IS NULL OR cold_changed_at < now() - make_interval(secs => $2))`,
+		restoreQuotient, restoreAfter.Seconds())
 	if err != nil {
 		return demoted, 0, err
 	}
