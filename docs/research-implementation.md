@@ -50,3 +50,57 @@ Frozen 2026-11-13 at 04:03 UTC from scorer version 11 (collector source `5308959
 ## Owner-nominated controls follow-up
 
 Added a versioned creator roster with verified public Twitch IDs, unresolved-handle tracking, and a `control-cases` command. Nominations produce unreviewed challenge cases and cannot change a score or supply a class label. Nomination metadata is excluded from blinded packets. Regression tests cover those boundaries.
+
+## Scoring assessment after 46 days
+
+Checked 2026-12-02 against the live database: 177,232 ended streams on 10,798 channels, started 2026-10-17 to 2026-12-02. Every final score is version 12, because the v12 release rescored history. Alerts use threshold 0.3 on mechanism evidence. "Well observed" means viewer readings for at least 90% of the stream's minutes and healthy chat for at least 80%; 118,086 streams meet that. These are descriptive counts, not accuracy: the only labels are the 72 reviewed development cases.
+
+### Coverage is shrinking because cold channels never come back
+
+Evidence availability falls week by week. From the week of October 19 to the week of November 30, chat evidence fell from 82% of streams to 41%, audience evidence from 91% to 59%, and median confidence from 0.54 to 0.09.
+
+The cause is the tiering. A tracked channel goes cold when it has been out of the top list for 7 days and its channel quotient is below 15 at confidence 0.5 or more. Cold channels lose chat collection and drop to viewer and follower polls every 10 minutes. 3,854 channels are cold, and their share of streams keeps rising. In the week of November 30 only 9% of their streams had healthy chat and their median confidence was 0.03. Hot and tracked channels kept full coverage.
+
+A cold channel can return only when its channel quotient reaches 30. Without chat, a stream has audience and follow evidence at most. Audience alone is capped at 30, and follow alerts are rare. The channel quotient is a shrunk average of recent stream quotients, so it stays below 30. In practice the door is one-way: the collector logs show 332 demotions and no restorations in the last 8 days.
+
+This removes likely positives from view. About half of the flat-ceiling challenge channels and a third of the channels with agreed positives in round 1 are now cold. Since v12 went live, those cold channels had almost no audience alerts. The same sets still tracked kept alerting on roughly half their streams. Before demotion, the cold channels alerted at about the same rate as tracked channels. A low channel quotient therefore says little about whether a channel is clean.
+
+### Three broad detectors produce almost every alert
+
+On well-observed streams, 7.5% had an audience alert, 5.0% a chat alert and 0.13% a follow alert.
+
+| Detector | Weight | Streams it alerts on |
+|---|---|---|
+| `shared_accounts` (chat) | 0.4 | 4.90% |
+| `spike_chat_lift` (audience) | 0.5 | 4.19% |
+| `chat_engagement` (audience) | 0.5 | 3.16% |
+| `chatter_accounts` (chat) | 0.4 | 0.24% |
+| `unexplained_jumps` (audience) | 0.3 | 0.18% |
+| `follow_bursts` (follows) | 0.3 | 0.11% |
+| `periodic_spikes` (audience) | 0.6 | 0.07% |
+| `viewer_plateau` (audience) | 0.6 | 0.04% |
+| `synchronized_spikes`, `follower_purge` | | 0.02% or less |
+
+`spike_follow_lift`, `chat_repetition` and `start_ramp` cannot reach 0.3 at their weights. The three broad detectors saturate: each sits at full strength on about 5% of the streams where it is available. Two of them measure quiet chat, which matches round 1, where the highest audience scores went to quiet streams that reviewers did not find suspicious.
+
+`shared_accounts` is above zero on 29% of streams and behaves like a property of a channel's community, not of an episode. When a stream had a chat alert, the channel's next stream had one 74% of the time, against 2% after a stream without. 452 channels with at least five well-observed streams alerted on at least half of them; `shared_accounts` alone alerted on half of those channels' streams. Chat alert rates also follow communities: German 11.7%, Minecraft 20%, Fortnite 22% and IRL 14%, against 0.2% for Japanese and Chinese.
+
+Audience alerts are highest for streams with a median of 200 to 500 viewers (13.8%, against 5 to 8% for other sizes) and in some games: Deadlock 15% and World of Warcraft 12%. Reviews have not established whether these are manipulation or a weakness in the baselines.
+
+### The quotient piles up at the single-family cap
+
+A single evidence family contributes at most 30. 8.6% of well-observed streams score exactly 30 and only 4.6% score above it. The quotient cannot rank most flagged streams against each other, so read the mechanism evidence instead.
+
+### `viewer_plateau` since release
+
+It alerted on 47 streams from 30 channels across the whole period. Of the channels where it alerted, 13 are now cold. Between November 19 and 22 it fired on about 90 streams, at most one per channel each day, with holds that mostly started between 18:00 and 00:00 UTC, and it has barely fired since. That pattern looks like a change in how Twitch reported counts or a collection problem rather than a campaign. It has not been explained. A check that discounts holds shared by many unrelated channels at the same time would guard against it.
+
+### What follows
+
+1. Fix the tier trap before more evaluation. Either restore cold channels on a schedule, or let audience evidence alone reach the restore threshold, and keep low-confidence cold streams out of the demotion and leaderboard calculations. Until then, any period sample is biased toward channels that kept full coverage.
+2. Review a sample of `shared_accounts` and `chat_engagement` alerts from the high-rate communities to decide whether they need per-language or per-category baselines, or lower weights.
+3. Draw the calibration and test partitions from late-November periods once coverage is fixed, and freeze thresholds before reviewing them.
+4. Find out what happened to viewer counts on November 19 to 22.
+5. The follow-detector gap recorded on 2026-11-14 is unchanged: a steady bot follow rate stays invisible.
+
+Per-stream data and the analysis scripts are private.
