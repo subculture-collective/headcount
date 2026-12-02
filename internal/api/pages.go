@@ -209,14 +209,16 @@ func (s *Server) channelPage(ctx context.Context, r *http.Request) (page, error)
 		rank            *int
 		since           time.Time
 		quotient, conf  *float64
+		coverage        *float64
 		scored, streams int
 	)
 	err := s.db.QueryRow(ctx, `
 		SELECT c.login, c.display_name, c.best_rank, c.first_seen_at, c.quotient, c.quotient_confidence,
+		       coalesce(c.quotient_coverage, c.quotient_confidence),
 		       (SELECT count(*) FROM stream_scores sc WHERE sc.channel_id = c.id AND sc.final),
 		       (SELECT count(*) FROM streams s WHERE s.channel_id = c.id)
 		FROM channels c WHERE c.login = lower($1)`, r.PathValue("login")).
-		Scan(&login, &name, &rank, &since, &quotient, &conf, &scored, &streams)
+		Scan(&login, &name, &rank, &since, &quotient, &conf, &coverage, &scored, &streams)
 	if err != nil {
 		return page{}, err
 	}
@@ -238,7 +240,7 @@ func (s *Server) channelPage(ctx context.Context, r *http.Request) (page, error)
 	var facts []string
 	if quotient != nil && conf != nil && *conf >= 0.1 {
 		facts = append(facts, fmt.Sprintf("sus quotient %d of 100 from %s (%d%% coverage)",
-			int(math.Round(*quotient)), plural(scored, "scored stream"), int(math.Round(*conf*100))))
+			int(math.Round(*quotient)), plural(scored, "scored stream"), int(math.Round(*coverage*100))))
 	} else {
 		facts = append(facts, "not scored yet")
 	}

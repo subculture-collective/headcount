@@ -56,7 +56,9 @@ Channels move between tiers:
   channel quotient under 15. Polled every 10 minutes; chat is not joined. A
   cold channel returns to tracked after 7 days or when its quotient reaches 30,
   and to hot when it re-enters the top 200. A restored channel can go cold
-  again only after a stream that started after the restore has been scored.
+  again only after a stream that started after the restore has been scored
+  with coverage of at least 0.1. While cold, a channel keeps the quotient it
+  had when it was demoted, because cold-tier streams fall below that line.
   Channels are never deleted.
 
 ## Scoring
@@ -94,7 +96,27 @@ category changes, chat modes and Shared Chat suppresses the evidence it could
 explain.
 
 A channel's quotient is the coverage- and recency-weighted average of its last
-ten streams, with a prior worth half a full-coverage stream at zero. Scores from
+ten streams whose coverage is at least 0.1, with a prior worth half a
+full-coverage stream at zero. Streams below that line (very short ones, or
+ones polled in the cold tier) do not count, so they cannot push well-observed
+streams out of the average.
+
+The leaderboard ranks every channel on its channel quotient, live or not. A
+live stream's provisional score is shown on the channel and stream pages and
+does not move the channel's rank by itself. Two things keep a channel out of
+the ranking: too little data (channel confidence under 0.1), and no stream for
+14 days. An inactive channel keeps its quotient, marked "inactive"; the number
+is not decayed.
+
+Each channel also has a coverage: the recency-weighted mean coverage of those
+streams, which is the share of detector weight that was evaluated. Detectors
+that cannot run, for example in followers-only or slow-mode chat, count as
+nothing found, so a quotient with coverage under 0.4 is marked "limited
+evidence" and should not be read as a clean result. The older channel
+confidence (summed stream coverage divided by 3, capped at 1) grows with the
+number of streams; it gates ranking and tiers and is not shown as coverage.
+
+Scores from
 different `score.Version` values are not on a calibrated common scale. More
 detail: [implementation coverage](docs/research-implementation.md) and the
 [replay and evaluation workflow](docs/research-workflow.md).

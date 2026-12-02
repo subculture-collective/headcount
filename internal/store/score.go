@@ -357,20 +357,30 @@ func (s *Store) saveScore(ctx context.Context, sc Score, replay *ReplayWrite) (R
 	return stats, nil
 }
 
+// MinStreamConfidence is the least confidence a stream score needs to count
+// towards its channel's quotient. Below it the scorer reports insufficient
+// evidence, and such streams (cold-tier polling, very short streams) must not
+// push well-observed ones out of the window.
+const MinStreamConfidence = 0.1
+
 // UpdateChannelQuotient recomputes a channel's quotient from its last ten
-// stream scores, weighting each by confidence and recency. A live stream's
-// provisional score counts as the most recent.
+// stream scores that reach MinStreamConfidence, weighting each by confidence
+// and recency. A live stream's provisional score counts as the most recent.
+// quotient_coverage is the recency-weighted mean confidence of those streams:
+// the share of detector weight that was evaluated. Migration 010 holds a copy
+// of this aggregate for its one-time recompute.
 func (s *Store) UpdateChannelQuotient(ctx context.Context, channelID int64) error {
 	_, err := s.Pool.Exec(ctx, `
 		WITH recent AS (
 			SELECT quotient, confidence, row_number() OVER (ORDER BY s.started_at DESC) - 1 AS i
 			FROM stream_scores sc JOIN streams s ON s.id = sc.stream_id
-			WHERE sc.channel_id = $1
+			WHERE sc.channel_id = $1 AND sc.confidence >= $2
 			ORDER BY s.started_at DESC LIMIT 10
 		), agg AS (
 			SELECT sum(quotient * confidence * power(0.85, i)) AS num,
 			       sum(confidence * power(0.85, i)) AS den,
-			       sum(confidence) AS conf
+			       sum(confidence) AS conf,
+			       sum(power(0.85, i)) AS weight
 			FROM recent
 		)
 		UPDATE channels SET
@@ -378,8 +388,9 @@ func (s *Store) UpdateChannelQuotient(ctx context.Context, channelID int64) erro
 			-- channel seen once at low confidence cannot top the leaderboard.
 			quotient = CASE WHEN agg.den > 0 THEN agg.num / (agg.den + 0.5) END,
 			quotient_confidence = LEAST(1, coalesce(agg.conf, 0) / 3),
+			quotient_coverage = agg.den / agg.weight,
 			quotient_updated_at = now()
-		FROM agg WHERE channels.id = $1`, channelID)
+		FROM agg WHERE channels.id = $1`, channelID, MinStreamConfidence)
 	return err
 }
 
@@ -387,7 +398,8 @@ func (s *Store) UpdateChannelQuotient(ctx context.Context, channelID int64) erro
 // and repeatedly scored low, and restores cold channels whose quotient rose.
 // Cold channels have no chat, so their quotient rarely rises: each one is also
 // restored once restoreAfter has passed since its demotion, and it cannot be
-// demoted again until a stream that started after the restore has a final score.
+// demoted again until a stream that started after the restore has a final score
+// that counts towards its quotient.
 func (s *Store) ApplyTiers(ctx context.Context, lowQuotient, restoreQuotient float64, restoreAfter time.Duration) (demoted, restored int64, err error) {
 	tag, err := s.Pool.Exec(ctx, `
 		UPDATE channels c SET tier = 'cold', cold_changed_at = now()
@@ -395,8 +407,8 @@ func (s *Store) ApplyTiers(ctx context.Context, lowQuotient, restoreQuotient flo
 		  AND quotient < $1 AND quotient_confidence >= 0.5
 		  AND (SELECT count(*) FROM stream_scores sc WHERE sc.channel_id = c.id AND sc.final) >= 5
 		  AND (c.cold_changed_at IS NULL OR EXISTS (
-			SELECT 1 FROM streams st JOIN stream_scores sc ON sc.stream_id = st.id AND sc.final
-			WHERE st.channel_id = c.id AND st.started_at > c.cold_changed_at))`, lowQuotient)
+			SELECT 1 FROM streams st JOIN stream_scores sc ON sc.stream_id = st.id AND sc.final AND sc.confidence >= $2
+			WHERE st.channel_id = c.id AND st.started_at > c.cold_changed_at))`, lowQuotient, MinStreamConfidence)
 	if err != nil {
 		return 0, 0, err
 	}

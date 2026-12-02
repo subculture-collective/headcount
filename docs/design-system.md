@@ -51,7 +51,7 @@ The pack's build refuses a palette that breaks these rules: text, muted text and
 - **Amber means the brand and the score.** The quotient ramp runs from warm grey (low) into deeper amber (high), so a high score is the most saturated thing in its row. Do not use amber for anything a reader could mistake for a score: no amber series, no amber category colours.
 - **Viewers are ink.** The viewer line is the text colour, chatters are teal, follows are blue. A fourth series needs a new token checked against the panel, not a reused one.
 - **Red is only for live and errors.** It never encodes a score.
-- Low-confidence quotients keep their colour and drop opacity (meters and quotient columns already do this).
+- Low-confidence quotients keep their colour and drop opacity (meters and quotient columns already do this). A channel quotient with coverage under 40% also carries the words “limited evidence”, and one the leaderboard no longer ranks carries “inactive”, both in small muted text after the number. They are words, not colours or badges.
 - On amber fills, text is `#121316` in both themes (10.1:1).
 
 ## Type

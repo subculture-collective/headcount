@@ -29,13 +29,24 @@ const WEIGHTS = {
 
 const hm = (m) => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}m`;
 
-function meter(value, confidence) {
+// Below this share of evaluated detector weight a quotient is faded, and a channel's is marked.
+const LIMITED = 0.4;
+
+function meter(value, confidence, coverage = confidence) {
   if (value == null) return '<span class="muted">not scored</span>';
   if (confidence != null && confidence < 0.1) return '<span class="muted">too little data</span>';
-  const low = confidence != null && confidence < 0.4;
-  return `<span class="meter${low ? ' low-conf' : ''}" title="observation coverage ${pct(confidence)}; not detection accuracy">
+  const low = coverage != null && coverage < LIMITED;
+  return `<span class="meter${low ? ' low-conf' : ''}" title="observation coverage ${pct(coverage)}; not detection accuracy">
     <span class="track"><span class="fill" style="display:block;width:${Math.max(2, value)}%"></span></span>
     <span class="num">${q(value)}</span></span>`;
+}
+
+// A channel's confidence grows with its number of streams, so it only gates. Its coverage is the average
+// share of detector weight evaluated in those streams; a low one means the quotient, often 0, was barely tested.
+function channelMeter(value, confidence, coverage) {
+  const cov = coverage ?? confidence;
+  const limited = value != null && confidence >= 0.1 && cov < LIMITED;
+  return meter(value, confidence, cov) + (limited ? ' <span class="muted small">limited evidence</span>' : '');
 }
 
 function setActiveNav() {
@@ -184,7 +195,7 @@ async function searchView(current) {
           <span class="tier">${esc(c.tier)}</span></td>
         <td class="r num">${c.best_rank != null ? `#${c.best_rank}` : '–'}</td>
         <td>${c.live ? 'live now' : c.last_live_at ? dateTime(c.last_live_at) : '<span class="muted">never seen live</span>'}</td>
-        <td>${meter(c.quotient, c.quotient_confidence)}</td>
+        <td>${channelMeter(c.quotient, c.quotient_confidence, c.quotient_coverage)}</td>
       </tr>`).join('')}</tbody></table>` : '<div class="empty">No tracked channel matches. Only channels that have reached the Twitch top 200 are tracked.</div>'}
     <h2>Categories</h2>
     ${res.categories.length ? `<table><thead><tr><th>Category</th><th class="r">Streams</th><th class="r">Channels</th></tr></thead><tbody>
@@ -227,7 +238,7 @@ async function categoryView(id, current) {
         <td class="r num">${n(c.peak)}</td>
         <td>${c.max_quotient != null ? meter(c.max_quotient) : '<span class="muted">not scored</span>'}</td>
         <td class="num">${c.avg_quotient != null ? q(c.avg_quotient) : '–'}</td>
-        <td>${meter(c.channel_quotient, c.channel_confidence)}</td>
+        <td>${channelMeter(c.channel_quotient, c.channel_confidence, c.channel_coverage)}</td>
       </tr>`).join('')}</tbody></table></div>
     <p class="caption">Clicking a row opens that channel’s highest-scoring stream in this category. Streams with too little data
       are left out of the scores.</p>
@@ -241,17 +252,10 @@ async function categoryView(id, current) {
 
 const PAGE_SIZE = 50;
 
-// The score the row shows: the live stream's while live, else the channel's. Too little data sorts
-// with the unscored channels.
-function boardScore(c) {
-  const live = c.live_quotient != null;
-  const value = live ? c.live_quotient : c.quotient;
-  const conf = live ? c.live_confidence : c.quotient_confidence;
-  return { value, conf, sortable: value != null && !(conf != null && conf < 0.1) ? value : null };
-}
-
+// Every row is ranked on its channel quotient, live or not. The API computes board_quotient: null means
+// too little data or no stream for 14 days, and sorts with the unscored channels.
 const SORTS = {
-  quotient: ['Quotient', (c) => boardScore(c).sortable],
+  quotient: ['Quotient', (c) => c.board_quotient],
   viewers: ['Viewers', (c) => c.viewers],
   streams: ['Streams', (c) => c.scored_streams],
 };
@@ -370,7 +374,8 @@ async function leaderboardView(current) {
   app.innerHTML = `
     ${page === 1 ? introPanel() : ''}
     <h1>Leaderboard</h1>
-    <p class="sub">Channels that have reached the Twitch top 200. A high quotient means the data has patterns that bots
+    <p class="sub">Channels that have reached the Twitch top 200, ordered by channel quotient: an average over each
+      channel’s recent streams, not the current stream alone. A high quotient means the data has patterns that bots
       produce; it is not proof of botting.</p>
     <div class="tiles">
       <div class="tile"><div class="v num">${n(ov.channels)}</div><div class="l">channels tracked</div></div>
@@ -393,9 +398,7 @@ async function leaderboardView(current) {
         <th>#</th><th>Channel</th>${sortTh('viewers', 'r')}${sparks ? '<th title="Viewers over the last 3 hours, 10-minute averages">Last 3h</th>' : ''}<th>Category</th><th>Title</th>
         ${sortTh('quotient')}${sortTh('streams', 'r')}
       </tr></thead>
-      <tbody>${shown.map((c, i) => {
-        const { value, conf } = boardScore(c);
-        return `<tr data-href="/channel/${encodeURIComponent(c.login)}">
+      <tbody>${shown.map((c, i) => `<tr data-href="/channel/${encodeURIComponent(c.login)}">
           <td class="num muted">${first + i + 1}</td>
           <td>${c.live_stream_id ? '<span class="live-dot" title="live"></span>' : ''}<a href="/channel/${encodeURIComponent(c.login)}">${esc(c.display_name)}</a>
             <span class="tier">${esc(c.tier)}</span></td>
@@ -403,10 +406,9 @@ async function leaderboardView(current) {
           ${sparks ? `<td class="spark-cell">${sparkline(sparks.channels[c.id], sparkStart, sparkEnd)}</td>` : ''}
           <td class="cat" title="${esc(c.game_name ?? '')}">${esc(c.game_name ?? '')}</td>
           <td class="title" title="${esc(c.title ?? '')}">${esc(c.title ?? '')}</td>
-          <td>${meter(value, conf)}</td>
+          <td>${channelMeter(c.quotient, c.quotient_confidence, c.quotient_coverage)}${c.inactive ? ' <span class="muted small" title="No stream for 14 days; not ranked">inactive</span>' : ''}</td>
           <td class="r num">${n(c.scored_streams)}</td>
-        </tr>`;
-      }).join('')}</tbody>
+        </tr>`).join('')}</tbody>
     </table></div>` : '<div class="empty">No channel is live right now.</div>'}
     ${pager}`;
   document.getElementById('live-only').addEventListener('click', () => { navigate(go({ live: !params.live, page: 1 })); });
@@ -424,21 +426,26 @@ async function channelView(login, current) {
   const { channel: c, streams } = await api(`/channels/${encodeURIComponent(login)}`);
   if (!current()) return;
   setTitle(`${c.display_name}: Twitch viewers, chat and sus quotient`);
-  // The channel quotient averages its last ten scored streams, a live one included.
-  const scored = streams.filter((s) => s.quotient != null).slice(0, 10);
+  // The channel quotient averages its last ten streams with enough data, a live one included.
+  const scored = streams.filter((s) => s.quotient != null && s.confidence >= 0.1).slice(0, 10);
+  const coverage = c.quotient_coverage ?? c.quotient_confidence;
+  const limited = c.quotient != null && c.quotient_confidence >= 0.1 && coverage < LIMITED;
   const observed = scored.reduce((a, s) => a + (s.minutes || 0), 0);
   const live = scored.some((s) => s.final === false);
   const basis = scored.length
     ? `The channel quotient is based on ${scored.length === 1 ? 'one scored stream' : `its last ${scored.length} scored streams`}${live ? ', one still live,' : ''}
-      with ${hm(observed)} observed in total.${scored.length < 3 ? ' It is pulled towards zero until there are several streams, so it can still move a lot.' : ''}`
+      with ${hm(observed)} observed in total.${scored.length < 3 ? ' It is pulled towards zero until there are several streams, so it can still move a lot.' : ''}${
+      limited ? ` Limited evidence: on average only ${pct(coverage)} of the detector weight could be evaluated in these streams, for example because chat was restricted. A low quotient here means little was tested, not that the channel was cleared.` : ''}${
+      c.inactive && c.last_live_at ? ` The last stream was on ${dateTime(c.last_live_at)}. The leaderboard does not rank a channel that has not streamed for 14 days.` : ''}`
+    : streams.some((s) => s.quotient != null) ? 'No stream has had enough data to score yet.'
     : 'No stream has been scored yet. Streams are scored when they end, or after an hour while live.';
   app.innerHTML = `
     <h1>${esc(c.display_name)}</h1>
     <p class="sub">Tracked since ${dateTime(c.first_seen_at)} · best rank #${c.best_rank ?? '–'} · tier ${esc(c.tier)}
       · <a href="https://twitch.tv/${encodeURIComponent(c.login)}" target="_blank" rel="noopener">twitch.tv/${esc(c.login)}</a></p>
     <div class="tiles">
-      <div class="tile"><div class="v num">${q(c.quotient)}</div><div class="l">channel quotient</div></div>
-      <div class="tile"><div class="v num">${pct(c.quotient_confidence)}</div><div class="l">observation coverage</div></div>
+      <div class="tile"><div class="v num">${q(c.quotient)}</div><div class="l">channel quotient${limited ? ' · limited evidence' : ''}${c.inactive ? ' · inactive' : ''}</div></div>
+      <div class="tile"><div class="v num">${pct(coverage)}</div><div class="l">observation coverage</div></div>
       <div class="tile"><div class="v num">${streams.length}</div><div class="l">streams recorded</div></div>
     </div>
     <p class="basis">${basis}</p>
@@ -862,8 +869,12 @@ function aboutView() {
       leans on its group, and no category can shift the baseline by more than 1.5 standard deviations, to limit contamination. Peers are past completed streams from other channels, with one stream per channel. Systematic contamination can still affect the baseline.</p>
     <ul>${Object.entries(COMPONENTS).map(([k, [name, desc]]) => `<li><b>${name}</b> (weight ${WEIGHTS[k]}): ${desc}.</li>`).join('')}</ul>
     <p><b>Observation coverage</b> reflects sampled viewer minutes, healthy chat minutes, account-date completion and detector availability. It does not measure detection accuracy. A channel’s
-      quotient is a coverage- and recency-weighted average of its last ten streams, pulled towards zero when there are only
-      a few, so one stream cannot put a channel at the top.</p>
+      quotient is a coverage- and recency-weighted average of its last ten streams that had enough data to score, pulled
+      towards zero when there are only a few, so one stream cannot put a channel at the top. The leaderboard ranks every
+      channel on this quotient, whether it is live or not; a live stream’s own provisional score is on the channel and stream pages.
+      A channel’s coverage is the average coverage of those streams. Below 40% the quotient is marked <b>limited
+      evidence</b>: detectors that could not run, for example in followers-only or slow-mode chat, count as nothing found,
+      so a low quotient there says little. A channel with no stream for 14 days keeps its quotient, marked <b>inactive</b>, and is not ranked.</p>
     <h2>Limits</h2>
     <ul>
       <li>The weights and thresholds are hand-set. Detection accuracy has not been established on independently reviewed future episodes; scores from different scoring versions are not directly comparable.</li>

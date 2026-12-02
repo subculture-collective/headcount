@@ -39,7 +39,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		SELECT json_build_object(
 			'channels', (SELECT coalesce(json_agg(row_to_json(x)), '[]') FROM (
 				SELECT c.id::text AS id, c.login, c.display_name, c.tier, c.best_rank, c.last_live_at,
-				       c.quotient, c.quotient_confidence,
+				       c.quotient, c.quotient_confidence, c.quotient_coverage,
 				       EXISTS (SELECT 1 FROM streams s WHERE s.channel_id = c.id AND s.ended_at IS NULL) AS live
 				FROM channels c
 				WHERE c.login ILIKE $2 OR c.display_name ILIKE $2
@@ -110,7 +110,7 @@ func (s *Server) category(w http.ResponseWriter, r *http.Request) {
 				FROM st WHERE final AND confidence >= 0.1),
 			'channels', (SELECT coalesce(json_agg(row_to_json(x) ORDER BY x.max_quotient DESC NULLS LAST, x.peak DESC), '[]') FROM (
 				SELECT c.login, c.display_name, c.tier, c.quotient AS channel_quotient,
-				       c.quotient_confidence AS channel_confidence,
+				       c.quotient_confidence AS channel_confidence, c.quotient_coverage AS channel_coverage,
 				       count(*) AS streams, max(st.peak_viewers) AS peak,
 				       bool_or(st.ended_at IS NULL) AS live,
 				       round(avg(st.quotient) FILTER (WHERE st.final AND st.confidence >= 0.1)::numeric, 1) AS avg_quotient,

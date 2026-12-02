@@ -163,7 +163,15 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, raw)
 }
 
+// inactiveSQL is true for a channel that has not been live for 14 days. Its
+// stored quotient is kept, but the leaderboard no longer ranks it.
+const inactiveSQL = `last_live_at < now() - interval '14 days'`
+
 // channels lists tracked channels with their quotient and live state.
+// board_quotient is the one value the leaderboard sorts on, here and in the
+// client: the channel quotient, live or not, or null when the channel has too
+// little data or is inactive. A live stream's own provisional score is on a
+// different scale and never ranks.
 func (s *Server) channels(w http.ResponseWriter, r *http.Request) {
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
 	if err != nil || limit <= 0 || limit > 2000 {
@@ -175,7 +183,9 @@ func (s *Server) channels(w http.ResponseWriter, r *http.Request) {
 	raw, err := s.queryJSON(ctx, `
 		SELECT coalesce(json_agg(row_to_json(x)), '[]') FROM (
 			SELECT c.id::text AS id, c.login, c.display_name, c.tier, c.best_rank, c.first_seen_at, c.last_live_at,
-			       c.quotient, c.quotient_confidence,
+			       c.quotient, c.quotient_confidence, c.quotient_coverage,
+			       CASE WHEN c.quotient_confidence >= 0.1 AND NOT coalesce(c.`+inactiveSQL+`, true) THEN c.quotient END AS board_quotient,
+			       coalesce(c.`+inactiveSQL+`, false) AS inactive,
 			       (SELECT count(*) FROM stream_scores sc WHERE sc.channel_id = c.id AND sc.final) AS scored_streams,
 			       s.id::text AS live_stream_id, s.game_name, s.title, s.started_at,
 			       lv.viewers, lv.rank,
@@ -192,8 +202,7 @@ func (s *Server) channels(w http.ResponseWriter, r *http.Request) {
 				ORDER BY v.ts DESC LIMIT 1
 			) lv ON s.id IS NOT NULL
 			WHERE (NOT $2 OR s.id IS NOT NULL)
-			ORDER BY coalesce(CASE WHEN ls.confidence >= 0.1 THEN ls.quotient END,
-			                  CASE WHEN c.quotient_confidence >= 0.1 THEN c.quotient END) DESC NULLS LAST, viewers DESC NULLS LAST, c.best_rank
+			ORDER BY board_quotient DESC NULLS LAST, viewers DESC NULLS LAST, c.best_rank
 			LIMIT $1
 		) x`, limit, liveOnly)
 	if err != nil {
@@ -222,7 +231,8 @@ func (s *Server) channel(w http.ResponseWriter, r *http.Request) {
 				WHERE s.channel_id = c.id::bigint ORDER BY s.started_at DESC LIMIT 50) x)
 		)
 		FROM (SELECT id::text AS id, login, display_name, tier, best_rank, first_seen_at, last_top_at, last_live_at,
-		             quotient, quotient_confidence, quotient_updated_at
+		             quotient, quotient_confidence, quotient_coverage, quotient_updated_at,
+		             coalesce(`+inactiveSQL+`, false) AS inactive
 		      FROM channels WHERE login = lower($1)) c`, r.PathValue("login"))
 	if err != nil {
 		s.fail(w, err)
