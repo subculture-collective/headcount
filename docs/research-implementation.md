@@ -101,6 +101,31 @@ It alerted on 47 streams from 30 channels across the whole period. Of the channe
 2. Review a sample of `shared_accounts` and `chat_engagement` alerts from the high-rate communities to decide whether they need per-language or per-category baselines, or lower weights.
 3. Draw the calibration and test partitions from late-November periods once coverage is fixed, and freeze thresholds before reviewing them.
 4. Find out what happened to viewer counts on November 19 to 22.
-5. The follow-detector gap recorded on 2026-11-14 is unchanged: a steady bot follow rate stays invisible.
+5. The follow-detector gap recorded on 2026-11-14 is unchanged: a steady bot follow rate stays invisible. (Scorer v13 adds `follow_rate` for this; see below.)
+
+## Scorer v13: evidence size for follows and jumps (2026-12-02)
+
+The assessment found three detectors that scored only how often something happened:
+
+- `follow_bursts` rated bursts per hour, so one enormous burst scored about zero. It now also rates the follows the bursts add against the stream's peak viewers, from half the peak to twice the peak, and takes the larger of the two terms. A burst that only restores an earlier drop does not count.
+- A steady paid follow rate was invisible, because bursts are measured against the stream's own median. The new `follow_rate` detector (weight 0.3, follows group) allows each hour of a stream one follow per viewer-hour, using the highest viewer count around each follower interval, and scores the gain beyond that from 200 to 800 follows. The excess must also reach 0.5% to 1% of the followers the channel already had, because large channels collect follows from people who are not watching. On 14,272 randomly sampled streams the whole-stream rate had a median of 0.008 and a 99th percentile of 0.33 follows per viewer-hour.
+- `unexplained_jumps` rated jumps per hour, so one large lasting step scored zero. It now also rates a single unexplained upward step that comes after the first hour, reaches at least three times the level before it (full strength at five times), exceeds every earlier count by half, holds for half an hour, has no raid of any size nearby, and happens while unrestricted chat was observed and did not grow with it. A count returning after an encoder drop fails the earlier-count test. A design without these gates was rejected on 2026-11-14 because it flagged 7.8% of random streams.
+
+Replay, read-only, of two random samples of ended streams of at least 30 minutes: 15,000 from the last week (stored snapshots, 15,000 of 15,000 replayed) and the 14,977 used for v12 (their snapshots have expired, so the series were rebuilt from raw samples and the other components taken from the stored v12 scores; the baseline reproduced every stored quotient). Shares are of the streams where the detector was available, at the alert level of weight times strength 0.3 or more.
+
+| | Recent sample, v12 | Recent sample, v13 | v12 sample, v12 | v12 sample, v13 |
+|---|---|---|---|---|
+| `follow_bursts` | 0.07% | 0.11% | 0.14% | 0.22% |
+| `follow_rate` | | 0.07% | | 0.13% |
+| `unexplained_jumps` | 0.28% | 0.37% | 0.41% | 0.47% |
+| Follows alert | 0.09% | 0.13% | 0.17% | 0.30% |
+| Audience alert | 7.79% | 7.83% | 7.27% | 7.29% |
+| Quotient changed | | 0.15% of streams | | 0.21% of streams |
+| Quotient 30 or more | 1,328 | 1,335 | 1,609 | 1,627 |
+| Quotient above 30 | 457 | 462 | 589 | 599 |
+
+No quotient fell. No alert changed on 170 streams of the five owner-nominated creators or on the reviewed negatives. The development case with a steady follow rate now reaches the follows alert level. The newly flagged streams were read in the raw samples: follower gains of hundreds to thousands on audiences of a few dozen, often in round blocks, and viewer counts stepping from tens to thousands with silent chat. A few are ambiguous (a possible follow-to-enter giveaway, a possible embed on a channel with a large following), and none came from a late first observation or a sampling gap. Before the follower-share gate, four large channels reached the `follow_rate` alert level; the gate removed them. These readings are one person's classification of detector output, not labels.
+
+Adding a weight raises the coverage denominator and, where follower data exists, the numerator: median coverage moved from 0.152 to 0.162 on the recent sample and from 0.505 to 0.512 on the v12 sample.
 
 Per-stream data and the analysis scripts are private.

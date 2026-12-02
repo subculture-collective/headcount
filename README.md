@@ -73,15 +73,17 @@ Each detector rates one kind of evidence from 0 to 1:
 | `follower_purge` | 0.4 | Large observed net follower losses; removal cause unknown |
 | `chatter_accounts` | 0.4 | High share of creation dates under 30 days old; needs 80% date coverage |
 | `shared_accounts` | 0.4 | Chatters with accounts under 90 days old who also chatted in two or more other tracked channels in the week before |
-| `follow_bursts` | 0.3 | Observed net-change intervals above the usual follow rate |
-| `unexplained_jumps` | 0.3 | Sharp viewer changes with no raid or category change nearby |
+| `follow_bursts` | 0.3 | Observed net-change intervals far above the stream's usual follow rate, scored by how often they occur or by the follows they add relative to peak viewers (full strength at twice the peak), whichever is larger |
+| `follow_rate` | 0.3 | Net follower gain beyond one follow per viewer-hour, counted hour by hour against the highest viewer count around each interval; evidence grows from 200 to 800 excess follows and needs the excess to reach 0.5% to 1% of the followers the channel already had |
+| `unexplained_jumps` | 0.3 | Sharp viewer changes with no raid or category change nearby, scored by how often they occur; or one such step after the first hour to at least three times the level before it (full strength at five times) that exceeds every earlier count by half, holds for half an hour and brings no growth in observed, unrestricted chat |
 | `spike_follow_lift` | 0.25 | Follows do not speed up when viewers spike |
 | `chat_repetition` | 0.15 | Share of chat matching the most repeated non-command message |
 | `start_ramp` | 0.1 | Viewers arrive implausibly fast after going live |
 
 Components that share a likely cause are grouped: audience shape (including
 held plateaus), weak spike response and low engagement form an **audience** group; repetition and account
-features form **chat**; net follower anomalies form **follows**. Each group
+features form **chat**; net follower anomalies and follower gain beyond the
+audience form **follows**. Each group
 contributes its strongest weighted component, and groups combine by noisy-OR,
 each capped at 0.3 plus the strongest other group. One group alone scores at
 most 30.

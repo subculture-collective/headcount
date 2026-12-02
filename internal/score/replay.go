@@ -50,7 +50,7 @@ func Evaluate(in Snapshot, omit []string) Result {
 		"periodic_spikes": detect.PeriodicSpikes(p), "unexplained_jumps": detect.UnexplainedJumps(d, p),
 		"spike_chat_lift": detect.SpikeChatLift(d, p), "spike_follow_lift": detect.SpikeFollowLift(d, p),
 		"chat_repetition": detect.ChatRepetition(d), "start_ramp": detect.StartRamp(d, p),
-		"viewer_plateau": detect.ViewerPlateau(d, p),
+		"viewer_plateau": detect.ViewerPlateau(d, p), "follow_rate": detect.FollowRate(d),
 	}
 	cs["follow_bursts"], cs["follower_purge"] = detect.FollowAnomalies(d)
 	own := eligibleOnsets(d, p)
@@ -123,7 +123,7 @@ func Evaluate(in Snapshot, omit []string) Result {
 			coverage = a.Coverage() * float64(quality.HealthyChatMinutes) / float64(span)
 		case "chat_engagement", "spike_chat_lift":
 			coverage = math.Min(coverage, float64(quality.HealthyChatMinutes)/float64(span))
-		case "follow_bursts", "follower_purge", "spike_follow_lift":
+		case "follow_bursts", "follower_purge", "follow_rate", "spike_follow_lift":
 			coverage = detect.Coverage(d.Followers)
 		}
 		c.Coverage = &coverage

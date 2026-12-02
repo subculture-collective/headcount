@@ -20,7 +20,7 @@ import (
 
 // Version increments whenever detector logic or weights change, so old
 // scores can be told apart and recomputed.
-const Version = 12
+const Version = 13
 
 // OnsetVersion tags stored spike onsets. It changes only when onset
 // eligibility changes, so a score-version bump keeps partner onsets usable

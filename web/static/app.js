@@ -14,8 +14,9 @@ const COMPONENTS = {
   follower_purge: ['Follower net losses', 'Large net follower losses; the cause and individual events are unknown'],
   chatter_accounts: ['Chatter accounts', 'Share of resolved creation dates under 30 days old; unavailable lookups are not suspicion evidence'],
   shared_accounts: ['Shared accounts', 'Chatters with accounts under 90 days old who also chatted in two or more other tracked channels that week'],
-  follow_bursts: ['Follow bursts', 'Observed net-change intervals far above the stream’s usual follow rate'],
-  unexplained_jumps: ['Unexplained jumps', 'Sharp viewer changes not explained by a raid or game change'],
+  follow_bursts: ['Follow bursts', 'Observed net-change intervals far above the stream’s usual follow rate, by how often they occur or how many follows they add next to peak viewers'],
+  follow_rate: ['Follows beyond the audience', 'Net follower gain beyond one follow per viewer-hour, counted hour by hour; follows that arrive from outside the stream look the same'],
+  unexplained_jumps: ['Unexplained jumps', 'Sharp viewer changes not explained by a raid or game change, by how often they occur or one lasting step to several times the earlier audience with no growth in chat'],
   viewer_plateau: ['Viewer plateau', 'Viewer count held at one exact value, with almost no minutes above it, while chat stays nearly silent; a display cap can look the same'],
   spike_follow_lift: ['Follows during spikes', 'Whether follows speed up when viewers spike'],
   chat_repetition: ['Chat repetition', 'Share of messages matching the top repeated non-command, non-utility text'],
@@ -24,7 +25,7 @@ const COMPONENTS = {
 
 const WEIGHTS = {
   periodic_spikes: 0.6, viewer_plateau: 0.6, synchronized_spikes: 0.5, spike_chat_lift: 0.5, chat_engagement: 0.5, follower_purge: 0.4, chatter_accounts: 0.4, shared_accounts: 0.4,
-  follow_bursts: 0.3, unexplained_jumps: 0.3, spike_follow_lift: 0.25, chat_repetition: 0.15, start_ramp: 0.1,
+  follow_bursts: 0.3, follow_rate: 0.3, unexplained_jumps: 0.3, spike_follow_lift: 0.25, chat_repetition: 0.15, start_ramp: 0.1,
 };
 
 const hm = (m) => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}m`;

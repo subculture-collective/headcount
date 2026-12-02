@@ -132,7 +132,8 @@ func PeriodicSpikes(p Prepared) Component {
 }
 
 // UnexplainedJumps counts sharp, lasting viewer level shifts that no raid or
-// game change accounts for.
+// game change accounts for. It scores how often they happen and, separately,
+// one large shift to a new level (see newLevelShift); the larger term wins.
 func UnexplainedJumps(d StreamData, p Prepared) Component {
 	n := len(p.Viewers)
 	if n < 60 || p.Coverage < 0.7 {
@@ -155,7 +156,7 @@ func UnexplainedJumps(d StreamData, p Prepared) Component {
 		return false
 	}
 	var jumps, unexplained int
-	maxShift := 0.0
+	maxShift, newLevel := 0.0, 0.0
 	for i := 15; i < n-10; i++ {
 		if math.IsNaN(p.Viewers[i]) || math.IsNaN(p.Viewers[i-3]) || contextAt(d, i-5, i+10) {
 			continue
@@ -177,13 +178,49 @@ func UnexplainedJumps(d StreamData, p Prepared) Component {
 		if !explained(i, delta) {
 			unexplained++
 			maxShift = math.Max(maxShift, math.Abs(after-before)/math.Max(before, after))
+			newLevel = math.Max(newLevel, newLevelShift(d, p, i, before, after))
 		}
 		i += 5 // count one jump once
 	}
 	hours := float64(n) / 60
 	rate := float64(unexplained) / hours
-	return Component{Available: true, Strength: ramp(rate, 0.5, 3), Values: map[string]float64{
-		"jumps": float64(jumps), "unexplained": float64(unexplained), "per_hour": rate, "max_unexplained_shift": maxShift}}
+	return Component{Available: true, Strength: math.Max(ramp(rate, 0.5, 3), ramp(newLevel, 2, 4)), Values: map[string]float64{
+		"jumps": float64(jumps), "unexplained": float64(unexplained), "per_hour": rate, "max_unexplained_shift": maxShift,
+		"new_level_shift": newLevel}}
+}
+
+// newLevelShift is the relative size of an unexplained upward step at minute
+// i, or 0 when an ordinary cause is plausible. The step must come after the
+// first hour, reach a level well above anything the stream held before (a
+// count returning after an encoder drop is recovery, not a jump), hold for
+// half an hour, have no raid nearby whatever its size, and happen while
+// unrestricted chat was observed and did not grow with it. Raids, hosts and
+// front-page placements that bring people also bring chat; embedded players
+// may not, so only a step that multiplies the audience scores.
+func newLevelShift(d StreamData, p Prepared, i int, before, after float64) float64 {
+	if after <= before || i < 60 || i+30 > len(p.Viewers) || contextAt(d, i-15, i+30) || restrictedRange(d, i-15, i+15) {
+		return 0
+	}
+	for _, r := range d.Raids {
+		if r.Minute >= i-10 && r.Minute <= i+3 {
+			return 0
+		}
+	}
+	for _, v := range p.Viewers[:i-3] {
+		if after < 1.5*v {
+			return 0
+		}
+	}
+	if Median(p.Viewers[i:i+30]) < before+0.7*(after-before) {
+		return 0
+	}
+	rel := (after - before) / math.Max(before, 1)
+	chatBefore, okB := meanCovered(d.Chatters, [2]int{i - 15, i - 3})
+	chatAfter, okA := meanCovered(d.Chatters, [2]int{i, i + 15})
+	if !okB || !okA || chatAfter-chatBefore > 0.25*rel*math.Max(chatBefore, 1) {
+		return 0
+	}
+	return rel
 }
 
 // SpikeChatLift asks whether chat grows when viewers spike. Each spike is
@@ -347,22 +384,37 @@ func FollowDeltas(totals []float64) []float64 {
 	return out
 }
 
-// FollowAnomalies flags unusual observed net-change intervals. It does not
-// identify individual follow events or the cause of a follower drop.
-func FollowAnomalies(d StreamData) (bursts, purges Component) {
-	intervals := FollowerIntervals(d.Followers)
+// followIntervals returns the observed follower intervals outside
+// distribution or collaboration context and the minutes they cover, or a
+// reason when there are too few to judge.
+func followIntervals(d StreamData) (intervals []FollowerInterval, covered int, reason string) {
+	intervals = FollowerIntervals(d.Followers)
 	intervals = slices.DeleteFunc(intervals, func(x FollowerInterval) bool { return contextAt(d, x.End-x.Minutes, x.End+1) })
 	if len(d.Followers) < 60 || len(intervals) < 6 {
-		return unavailable("few observed follower intervals"), unavailable("few observed follower intervals")
+		return nil, 0, "few observed follower intervals"
 	}
-	rates := make([]float64, len(intervals))
-	covered := 0
-	for i, x := range intervals {
-		rates[i] = x.Delta / float64(x.Minutes)
+	for _, x := range intervals {
 		covered += x.Minutes
 	}
 	if covered*2 < len(d.Followers) {
-		return unavailable("sparse follower intervals"), unavailable("sparse follower intervals")
+		return nil, 0, "sparse follower intervals"
+	}
+	return intervals, covered, ""
+}
+
+// FollowAnomalies flags unusual observed net-change intervals. It does not
+// identify individual follow events or the cause of a follower drop. Bursts
+// score by how often they happen or by how many follows they add relative to
+// the stream's peak viewers, whichever is larger: one enormous burst is rare
+// by count but cannot come from an audience a fraction of its size.
+func FollowAnomalies(d StreamData) (bursts, purges Component) {
+	intervals, covered, reason := followIntervals(d)
+	if reason != "" {
+		return unavailable(reason), unavailable(reason)
+	}
+	rates := make([]float64, len(intervals))
+	for i, x := range intervals {
+		rates[i] = x.Delta / float64(x.Minutes)
 	}
 	med := Median(rates)
 	mad := math.Max(MAD(rates), 1)
@@ -384,10 +436,80 @@ func FollowAnomalies(d StreamData) (bursts, purges Component) {
 	for _, x := range intervals {
 		gained += x.Delta
 	}
-	values := map[string]float64{"bursts": float64(nBurst), "burst_follows": burstFollows, "median_per_min": med, "gained": gained, "observed_intervals": float64(len(intervals)), "covered_minutes": float64(covered)}
-	bursts = Component{Available: true, Strength: ramp(float64(nBurst)/hours, 0.2, 1.5), Values: values, Reason: "net changes between observations; timing within each interval unknown"}
+	// A burst that only restores an earlier drop is not a gain, so the size
+	// term counts no more than the stream's net gain.
+	perPeak := 0.0
+	if peak := maxValue(d.Viewers); peak >= 0 {
+		perPeak = math.Max(0, math.Min(burstFollows, gained)) / math.Max(peak, 1)
+	}
+	values := map[string]float64{"bursts": float64(nBurst), "burst_follows": burstFollows, "burst_follows_per_peak_viewer": perPeak, "median_per_min": med, "gained": gained, "observed_intervals": float64(len(intervals)), "covered_minutes": float64(covered)}
+	bursts = Component{Available: true, Strength: math.Max(ramp(float64(nBurst)/hours, 0.2, 1.5), ramp(perPeak, 0.5, 2)), Values: values, Reason: "net changes between observations; timing within each interval unknown"}
 	purges = Component{Available: true, Strength: ramp(purged, 200, 2000), Values: map[string]float64{"drops": float64(nPurge), "purged": purged}, Reason: "net follower loss; removal cause unknown"}
 	return
+}
+
+// maxValue is the largest non-NaN value, or -1 if there is none.
+func maxValue(v []float64) float64 {
+	out := -1.0
+	for _, x := range v {
+		if x > out {
+			out = x
+		}
+	}
+	return out
+}
+
+// followAllowance is the follows per viewer-hour treated as ordinary. On a
+// random sample of 14,272 streams the whole-stream rate had a median of 0.008
+// and a 99th percentile of 0.33.
+const followAllowance = 1.0
+
+// FollowRate compares net follower gain with the audience that was there to
+// follow. Each clock hour of the stream is allowed followAllowance follows
+// per viewer-hour, using the highest viewer count seen around each follower
+// interval; gain beyond that is excess. A steady paid follow rate is
+// invisible to FollowAnomalies, which compares intervals with the stream's
+// own median, but it keeps running when few viewers are present. Excess is
+// capped at the stream's net gain so a drop that is later restored does not
+// count. Follows that arrive from outside the stream, such as a clip
+// spreading elsewhere, can look the same.
+func FollowRate(d StreamData) Component {
+	intervals, _, reason := followIntervals(d)
+	if reason != "" {
+		return unavailable(reason)
+	}
+	hours := len(d.Followers)/60 + 1
+	gain, allowed := make([]float64, hours), make([]float64, hours)
+	var gained, viewerHours float64
+	judged := 0
+	for _, x := range intervals {
+		// Helix counts lag arrivals by a few minutes, so look slightly earlier.
+		peak := maxValue(d.Viewers[max(0, x.End-x.Minutes-5):min(len(d.Viewers), x.End+1)])
+		if peak < 0 {
+			continue // audience unknown
+		}
+		vh := peak * float64(x.Minutes) / 60
+		gain[x.End/60] += x.Delta
+		allowed[x.End/60] += followAllowance * vh
+		gained += x.Delta
+		viewerHours += vh
+		judged++
+	}
+	if judged < 6 {
+		return unavailable("few follower intervals with viewer data")
+	}
+	excess := 0.0
+	for h, g := range gain {
+		excess += math.Max(0, g-allowed[h])
+	}
+	excess = math.Max(0, math.Min(excess, gained))
+	// A large channel collects follows from people who are not watching, so
+	// the excess must also be material next to the followers it already had.
+	first := d.Followers[intervals[0].End-intervals[0].Minutes]
+	share := excess / math.Max(first, 1)
+	return Component{Available: true, Strength: ramp(excess, 200, 800) * ramp(share, 0.005, 0.01), Values: map[string]float64{
+		"excess_follows": excess, "excess_share_of_followers": share, "gained": gained, "viewer_hours": viewerHours},
+		Reason: "net follower gain beyond one follow per viewer-hour, hour by hour; follows from outside the stream look the same"}
 }
 
 // ChatRepetition measures how much of chat is the same message repeated.
@@ -509,6 +631,7 @@ var Weights = map[string]float64{
 	"chatter_accounts":    0.4,
 	"shared_accounts":     0.4,
 	"follow_bursts":       0.3,
+	"follow_rate":         0.3,
 	"unexplained_jumps":   0.3,
 	"spike_follow_lift":   0.25,
 	"chat_repetition":     0.15,
@@ -525,7 +648,7 @@ var Families = map[string]string{
 	"spike_chat_lift": "audience", "spike_follow_lift": "audience",
 	"chat_engagement": "audience", "chat_repetition": "chat",
 	"chatter_accounts": "chat", "shared_accounts": "chat",
-	"follow_bursts": "follows", "follower_purge": "follows",
+	"follow_bursts": "follows", "follower_purge": "follows", "follow_rate": "follows",
 }
 
 // SingleCap is the most one shared-cause family contributes without support
