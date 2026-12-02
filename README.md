@@ -75,7 +75,7 @@ Each detector rates one kind of evidence from 0 to 1:
 | `shared_accounts` | 0.4 | Chatters with accounts under 90 days old who also chatted in two or more other tracked channels in the week before |
 | `follow_bursts` | 0.3 | Observed net-change intervals far above the stream's usual follow rate, scored by how often they occur or by the follows they add relative to peak viewers (full strength at twice the peak), whichever is larger |
 | `follow_rate` | 0.3 | Net follower gain beyond one follow per viewer-hour, counted hour by hour against the highest viewer count around each interval; evidence grows from 200 to 800 excess follows and needs the excess to reach 0.5% to 1% of the followers the channel already had |
-| `unexplained_jumps` | 0.3 | Sharp viewer changes with no raid or category change nearby, scored by how often they occur; or one such step after the first hour to at least three times the level before it (full strength at five times) that exceeds every earlier count by half, holds for half an hour and brings no growth in observed, unrestricted chat |
+| `unexplained_jumps` | 0.3 | Sharp viewer changes with no raid or category change nearby, scored by how often they occur; or one such step after the first hour to at least three times the level before it (full strength at five times) that exceeds every earlier count by half, holds for half an hour, follows no raid or category change within ten minutes and brings no growth in observed, unrestricted chat |
 | `spike_follow_lift` | 0.25 | Follows do not speed up when viewers spike |
 | `chat_repetition` | 0.15 | Share of chat matching the most repeated non-command message |
 | `start_ramp` | 0.1 | Viewers arrive implausibly fast after going live |

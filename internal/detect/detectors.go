@@ -193,16 +193,22 @@ func UnexplainedJumps(d StreamData, p Prepared) Component {
 // i, or 0 when an ordinary cause is plausible. The step must come after the
 // first hour, reach a level well above anything the stream held before (a
 // count returning after an encoder drop is recovery, not a jump), hold for
-// half an hour, have no raid nearby whatever its size, and happen while
-// unrestricted chat was observed and did not grow with it. Raids, hosts and
-// front-page placements that bring people also bring chat; embedded players
-// may not, so only a step that multiplies the audience scores.
+// half an hour, have no raid of any size and no category change in the ten
+// minutes before it, and happen while unrestricted chat was observed and did
+// not grow with it. Raids, hosts and front-page placements that bring people
+// also bring chat; embedded players may not, so only a step that multiplies
+// the audience scores.
 func newLevelShift(d StreamData, p Prepared, i int, before, after float64) float64 {
 	if after <= before || i < 60 || i+30 > len(p.Viewers) || contextAt(d, i-15, i+30) || restrictedRange(d, i-15, i+15) {
 		return 0
 	}
 	for _, r := range d.Raids {
 		if r.Minute >= i-10 && r.Minute <= i+3 {
+			return 0
+		}
+	}
+	for _, c := range d.Changes {
+		if c >= i-10 && c <= i+3 {
 			return 0
 		}
 	}

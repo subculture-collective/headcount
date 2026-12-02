@@ -175,6 +175,12 @@ func TestUnexplainedJumpsNewLevelInnocentPatterns(t *testing.T) {
 			d.Raids = []Raid{{Minute: 196, Viewers: 40}}
 			return d
 		},
+		"category change shortly before": func() StreamData {
+			// Outside the frequency term's four-minute window, inside this one.
+			d := base()
+			d.Changes = []int{193}
+			return d
+		},
 		"chat grows with the audience": func() StreamData {
 			d := base()
 			for i := 198; i < len(d.Chatters); i++ {

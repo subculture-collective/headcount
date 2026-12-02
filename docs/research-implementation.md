@@ -109,7 +109,7 @@ The assessment found three detectors that scored only how often something happen
 
 - `follow_bursts` rated bursts per hour, so one enormous burst scored about zero. It now also rates the follows the bursts add against the stream's peak viewers, from half the peak to twice the peak, and takes the larger of the two terms. A burst that only restores an earlier drop does not count.
 - A steady paid follow rate was invisible, because bursts are measured against the stream's own median. The new `follow_rate` detector (weight 0.3, follows group) allows each hour of a stream one follow per viewer-hour, using the highest viewer count around each follower interval, and scores the gain beyond that from 200 to 800 follows. The excess must also reach 0.5% to 1% of the followers the channel already had, because large channels collect follows from people who are not watching. On 14,272 randomly sampled streams the whole-stream rate had a median of 0.008 and a 99th percentile of 0.33 follows per viewer-hour.
-- `unexplained_jumps` rated jumps per hour, so one large lasting step scored zero. It now also rates a single unexplained upward step that comes after the first hour, reaches at least three times the level before it (full strength at five times), exceeds every earlier count by half, holds for half an hour, has no raid of any size nearby, and happens while unrestricted chat was observed and did not grow with it. A count returning after an encoder drop fails the earlier-count test. A design without these gates was rejected on 2026-11-14 because it flagged 7.8% of random streams.
+- `unexplained_jumps` rated jumps per hour, so one large lasting step scored zero. It now also rates a single unexplained upward step that comes after the first hour, reaches at least three times the level before it (full strength at five times), exceeds every earlier count by half, holds for half an hour, has no raid of any size and no category change in the ten minutes before it, and happens while unrestricted chat was observed and did not grow with it. A count returning after an encoder drop fails the earlier-count test. A design without these gates was rejected on 2026-11-14 because it flagged 7.8% of random streams.
 
 Replay, read-only, of two random samples of ended streams of at least 30 minutes: 15,000 from the last week (stored snapshots, 15,000 of 15,000 replayed) and the 14,977 used for v12 (their snapshots have expired, so the series were rebuilt from raw samples and the other components taken from the stored v12 scores; the baseline reproduced every stored quotient). Shares are of the streams where the detector was available, at the alert level of weight times strength 0.3 or more.
 
@@ -117,7 +117,7 @@ Replay, read-only, of two random samples of ended streams of at least 30 minutes
 |---|---|---|---|---|
 | `follow_bursts` | 0.07% | 0.11% | 0.14% | 0.22% |
 | `follow_rate` | | 0.07% | | 0.13% |
-| `unexplained_jumps` | 0.28% | 0.37% | 0.41% | 0.47% |
+| `unexplained_jumps` | 0.28% | 0.36% | 0.41% | 0.47% |
 | Follows alert | 0.09% | 0.13% | 0.17% | 0.30% |
 | Audience alert | 7.79% | 7.83% | 7.27% | 7.29% |
 | Quotient changed | | 0.15% of streams | | 0.21% of streams |
