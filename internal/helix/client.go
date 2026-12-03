@@ -64,10 +64,20 @@ func New(clientID, clientSecret string) *Client {
 	return &Client{
 		clientID:     clientID,
 		clientSecret: clientSecret,
-		http:         &http.Client{Timeout: 15 * time.Second},
+		http:         &http.Client{Timeout: 15 * time.Second, Transport: newTransport(10*time.Second, 5*time.Second)},
 		remaining:    800,
 		limit:        800,
 	}
+}
+
+// newTransport pings a silent HTTP/2 connection after idle and closes it when
+// no reply arrives within timeout. Without this a connection dropped on the
+// network path stays pooled, and every request on it times out until the
+// kernel gives up on the socket many minutes later.
+func newTransport(idle, timeout time.Duration) *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: idle, PingTimeout: timeout}
+	return tr
 }
 
 // Stats returns cumulative request and failure counts.
