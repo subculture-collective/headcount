@@ -58,15 +58,19 @@ recovery to that original image. Later image rollbacks use their own embedded ma
 
 The scoped SSH key permits only Kvant's verified LAN/default Docker bridge
 sources, the pinned receiver and the `headcount-api` profile. It refuses a shell
-and collector selection. Gitea stores only `HOMELAB_DEPLOY_KEY` and
-`HOMELAB_KNOWN_HOSTS`; API and collector credentials stay in the existing private
+and collector selection. Gitea stores only `HOMELAB_DEPLOY_KEY`,
+`HOMELAB_KNOWN_HOSTS` and `DEPLOY_TARGET`; the job masks the target host in its
+log. API and collector credentials stay in the existing private
 `/home/onnwee/Work/Subcult/headcount/.env`. The baseline interpolates only the
 API password and trusted-proxy setting, without loading that file as an API env_file.
 The homelab operator owns key review/rotation on February 3, 2027.
 
-Private profile and baseline files are `~/.config/fleet-deploy/headcount-api.json`
-and `headcount-api-compose.json`. Registration and receipts live under
-`~/.local/state/fleet-deploy/headcount-api/`. Current-main checks, an application
+Private profile and baseline files are `/srv/apps/headcount-api/deploy/profile.json`
+and `compose.json`. Registration and receipts live under
+`/srv/apps/headcount-api/deploy/state/`. The pre-deployment gate
+`scripts/predeploy-ci.py` is installed root-owned at
+`/usr/local/lib/fleet-deploy/headcount-api/<file SHA-256>/predeploy-ci.py`, and the
+profile's `pre_deploy_command` names that path. Current-main checks, an application
 lock, immutable accepted artifacts and a runtime guard precede promotion. An
 activation failure restores the prior immutable API image and verifies its public
 checks. This does not roll back a database.

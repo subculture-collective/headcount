@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 from urllib.parse import urlsplit
 
-STATE = Path.home() / '.local/state/fleet-deploy/headcount-api'
+STATE = Path('/srv/apps/headcount-api/deploy/state')
 SOURCE = 'https://git.subcult.tv/subculture-collective/headcount'
 SQL = """
 BEGIN READ ONLY;

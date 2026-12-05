@@ -73,11 +73,14 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.HOMELAB_DEPLOY_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.HOMELAB_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$DEPLOY_REVISION"
           test -n "$DEPLOY_KEY"
           test -n "$DEPLOY_KNOWN_HOSTS"
+          test -n "$DEPLOY_TARGET"
+          echo "::add-mask::${DEPLOY_TARGET#*@}"
           umask 077
           deploy_dir=$(mktemp -d)
           trap 'rm -rf "$deploy_dir"' EXIT
@@ -86,7 +89,7 @@ jobs:
           unset DEPLOY_KEY DEPLOY_KNOWN_HOSTS
           ssh_args=(-F /dev/null -i "$deploy_dir/key" -o ControlPath=none -o ControlMaster=no -o BatchMode=yes -o IdentitiesOnly=yes
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$deploy_dir/known_hosts"
-            -o ConnectTimeout=15 onnwee@10.0.0.50)
+            -o ConnectTimeout=15 "$DEPLOY_TARGET")
           # shellcheck disable=SC2029
           ssh "${ssh_args[@]}" "artifact $DEPLOY_REVISION api" > "$deploy_dir/artifact.json"
           python3 - "$deploy_dir/artifact.json" "$GITHUB_OUTPUT" <<'PYCODE'
@@ -122,11 +125,14 @@ jobs:
           REUSE_ARTIFACT: ${{ steps.artifact.outputs.available }}
           DEPLOY_KEY: ${{ secrets.HOMELAB_DEPLOY_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.HOMELAB_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$DEPLOY_REVISION"
           test -n "$DEPLOY_KEY"
           test -n "$DEPLOY_KNOWN_HOSTS"
+          test -n "$DEPLOY_TARGET"
+          echo "::add-mask::${DEPLOY_TARGET#*@}"
           umask 077
           deploy_dir=$(mktemp -d)
           trap 'rm -rf "$deploy_dir"' EXIT
@@ -135,7 +141,7 @@ jobs:
           unset DEPLOY_KEY DEPLOY_KNOWN_HOSTS
           ssh_args=(-F /dev/null -i "$deploy_dir/key" -o ControlPath=none -o ControlMaster=no -o BatchMode=yes -o IdentitiesOnly=yes
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$deploy_dir/known_hosts"
-            -o ConnectTimeout=15 onnwee@10.0.0.50)
+            -o ConnectTimeout=15 "$DEPLOY_TARGET")
           ssh "${ssh_args[@]}" status
           image="fleet-deploy/headcount-api/api:$DEPLOY_REVISION"
           # The forced receiver accepts a full hexadecimal revision; expand it here.
