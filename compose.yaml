@@ -1,5 +1,16 @@
 name: headcount
 
+# Manual builds (docker compose build, up --build) pull the base images and
+# skip the build cache, so apk upgrade runs again: Kvant's shared build cache
+# otherwise keeps an older build's package layer (2026-12-06). Set
+# SOURCE_REVISION to the 40-character commit to record it in build-info.json.
+x-build: &build
+  context: .
+  pull: true
+  no_cache: true
+  args:
+    SOURCE_REVISION: ${SOURCE_REVISION:-unknown}
+
 services:
   db:
     image: timescale/timescaledb:latest-pg17
@@ -29,7 +40,7 @@ services:
         max-file: "5"
 
   collector:
-    build: .
+    build: *build
     env_file: .env
     environment:
       DATABASE_URL: postgres://susq:${POSTGRES_PASSWORD}@db:5432/susq?sslmode=disable
@@ -45,7 +56,7 @@ services:
     logging: *logging
 
   api:
-    build: .
+    build: *build
     entrypoint: ["/usr/local/bin/api"]
     environment:
       # Read-only role; the collector enables its login from API_DB_PASSWORD.
