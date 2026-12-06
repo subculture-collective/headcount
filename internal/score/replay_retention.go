@@ -2,6 +2,7 @@ package score
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"git.subcult.tv/subculture-collective/headcount/internal/store"
@@ -53,7 +54,9 @@ func (s *Scorer) RunReplayRetention(ctx context.Context) {
 			for range 10 {
 				batch, err := s.store.PruneReplayContexts(gcCtx, contextCursor, 100)
 				if err != nil {
-					s.log.Warn("prune replay contexts", "err", err)
+					if !sliceUsedUp(err, scanned) {
+						s.log.Warn("prune replay contexts", "err", err)
+					}
 					break
 				}
 				scanned += batch.Scanned
@@ -79,4 +82,13 @@ func (s *Scorer) RunReplayRetention(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// sliceUsedUp reports whether a context batch failed only because the time
+// slice ran out after earlier batches finished. That batch rolls back and is
+// retried next minute, so it is not worth a warning (2026-12-06: one such
+// timeout after 500 contexts while scoring was busy). A slice in which no
+// batch finishes, or any other error, still warns.
+func sliceUsedUp(err error, scanned int) bool {
+	return scanned > 0 && errors.Is(err, context.DeadlineExceeded)
 }

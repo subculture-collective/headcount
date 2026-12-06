@@ -550,14 +550,7 @@ func (c *Collector) flush(ctx context.Context, minute time.Time) {
 			chatters = append(chatters, store.ChatterMinute{StreamID: sid, UserID: user, ChannelID: room, Messages: n, Commands: b.commands, UtilityMessages: b.utility, BotBadgeMessages: b.botBadge, GapBins: b.gaps})
 		}
 	}
-	wctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	if err := c.store.RecordChat(wctx, minute, minutes, chatters); err != nil {
-		c.log.Error("record chat", "minute", minute, "err", err)
-	}
-	if err := c.store.InsertEvents(wctx, events); err != nil {
-		c.log.Error("insert chat events", "err", err)
-	}
+	writeMinute(ctx, c.store, c.log, minute, minutes, chatters, events)
 	c.statsMu.Lock()
 	c.totalMsgs += int64(total)
 	c.lastFlush = time.Now()
@@ -565,6 +558,33 @@ func (c *Collector) flush(ctx context.Context, minute time.Time) {
 	c.statsMu.Unlock()
 	c.log.Info("chat minute", "minute", minute.Format(time.TimeOnly), "channels", len(minutes),
 		"messages", total, "chatter_rows", len(chatters), "events", len(events))
+}
+
+// Each write of a flushed minute has its own deadline, so a slow chat write
+// cannot use up the time the minute's events need (2026-12-06: an "insert chat
+// events" timeout followed a RecordChat that took most of a shared 45 s).
+// Together they stay under the one-minute flush interval.
+var (
+	chatWriteTimeout  = 45 * time.Second
+	eventWriteTimeout = 10 * time.Second
+)
+
+type minuteWriter interface {
+	RecordChat(ctx context.Context, t time.Time, minutes []store.ChatMinute, chatters []store.ChatterMinute) error
+	InsertEvents(ctx context.Context, events []store.Event) error
+}
+
+func writeMinute(ctx context.Context, w minuteWriter, log *slog.Logger, minute time.Time, minutes []store.ChatMinute, chatters []store.ChatterMinute, events []store.Event) {
+	cctx, cancel := context.WithTimeout(ctx, chatWriteTimeout)
+	if err := w.RecordChat(cctx, minute, minutes, chatters); err != nil {
+		log.Error("record chat", "minute", minute, "err", err)
+	}
+	cancel()
+	ectx, cancel := context.WithTimeout(ctx, eventWriteTimeout)
+	defer cancel()
+	if err := w.InsertEvents(ectx, events); err != nil {
+		log.Error("insert chat events", "minute", minute, "events", len(events), "err", err)
+	}
 }
 
 // userLoop looks up account creation dates for newly seen chatters.
