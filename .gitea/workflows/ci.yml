@@ -110,7 +110,9 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$DEPLOY_REVISION"
           image="fleet-deploy/headcount-api/api:$DEPLOY_REVISION"
-          docker build --build-arg "SOURCE_REVISION=$DEPLOY_REVISION" \
+          # --pull: the base images are tags, and the shared build cache would
+          # otherwise keep an old Go toolchain and Alpine base indefinitely.
+          docker build --pull --build-arg "SOURCE_REVISION=$DEPLOY_REVISION" \
             --label "org.opencontainers.image.revision=$DEPLOY_REVISION" \
             --label "org.opencontainers.image.source=https://git.subcult.tv/subculture-collective/headcount" \
             -t "$image" .
