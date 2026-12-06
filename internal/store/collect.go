@@ -224,22 +224,35 @@ type Event struct {
 	Detail    map[string]any
 }
 
+// InsertEvents writes all events in one statement, so the cost is one round
+// trip whatever the count (2026-12-06: the 791 chat-mode events of a collector
+// start, inserted one row at a time, outran their 10 s write deadline).
 func (s *Store) InsertEvents(ctx context.Context, events []Event) error {
-	for _, e := range events {
+	if len(events) == 0 {
+		return nil
+	}
+	n := len(events)
+	ts := make([]time.Time, n)
+	channelIDs := make([]int64, n)
+	streamIDs := make([]*int64, n)
+	kinds := make([]string, n)
+	details := make([]string, n)
+	for i, e := range events {
 		detail, err := json.Marshal(e.Detail)
 		if err != nil {
 			return err
 		}
-		var sid *int64
+		ts[i], channelIDs[i], kinds[i], details[i] = e.TS, e.ChannelID, e.Kind, string(detail)
 		if e.StreamID != 0 {
-			sid = &e.StreamID
-		}
-		if _, err := s.Pool.Exec(ctx, `INSERT INTO channel_events (ts, channel_id, stream_id, kind, detail) VALUES ($1, $2, $3, $4, $5)`,
-			e.TS, e.ChannelID, sid, e.Kind, detail); err != nil {
-			return err
+			sid := e.StreamID
+			streamIDs[i] = &sid
 		}
 	}
-	return nil
+	_, err := s.Pool.Exec(ctx, `INSERT INTO channel_events (ts, channel_id, stream_id, kind, detail)
+		SELECT ts, cid, sid, kind, detail::jsonb
+		FROM unnest($1::timestamptz[], $2::bigint[], $3::bigint[], $4::text[], $5::text[]) AS x(ts, cid, sid, kind, detail)`,
+		ts, channelIDs, streamIDs, kinds, details)
+	return err
 }
 
 type FollowerSample struct {
