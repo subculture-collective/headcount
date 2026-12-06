@@ -276,7 +276,14 @@ func episodeLift(activity []float64, ep []episode, minBase float64) (ratio, n, l
 	if len(ratios) == 0 {
 		return 0, 0, 0, false
 	}
-	return Median(ratios), float64(len(ratios)), Median(lifts), true
+	// A spike whose viewer windows hold only gaps has a NaN lift. When every
+	// spike is like that there is nothing to measure, and a NaN value cannot
+	// be stored, so the whole stream would fail to score (2026-12-06).
+	ratio, lift = Median(ratios), Median(lifts)
+	if math.IsNaN(ratio) || math.IsNaN(lift) {
+		return 0, 0, 0, false
+	}
+	return ratio, float64(len(ratios)), lift, true
 }
 
 type episode struct {

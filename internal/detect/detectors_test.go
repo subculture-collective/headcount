@@ -314,3 +314,21 @@ func TestCombineIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// Spikes whose viewer windows are all gaps carry a NaN lift; a component
+// built from them only must be unavailable, not NaN (which cannot be stored).
+func TestEpisodeLiftWithOnlyNaNLiftsIsUnavailable(t *testing.T) {
+	chat := make([]float64, 60)
+	for i := range chat {
+		chat[i] = 10
+	}
+	ep := []episode{{before: [2]int{20, 30}, during: [2]int{31, 40}, lift: math.NaN()}}
+	if ratio, n, lift, ok := episodeLift(chat, ep, 1); ok {
+		t.Fatalf("got ok with ratio=%v n=%v lift=%v", ratio, n, lift)
+	}
+	ep = append(ep, episode{before: [2]int{20, 30}, during: [2]int{31, 40}, lift: 0.2})
+	ratio, _, lift, ok := episodeLift(chat, ep, 1)
+	if !ok || math.IsNaN(ratio) || lift != 0.2 {
+		t.Fatalf("mixed spikes: ratio=%v lift=%v ok=%v", ratio, lift, ok)
+	}
+}
