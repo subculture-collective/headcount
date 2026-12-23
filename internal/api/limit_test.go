@@ -28,7 +28,7 @@ func TestLimiterRefills(t *testing.T) {
 }
 
 func TestClientIPTrustsOnlyProxies(t *testing.T) {
-	trusted, err := ParsePrefixes("10.0.0.200, 172.16.0.0/12")
+	trusted, err := ParsePrefixes("10.20.30.200, 172.16.0.0/12")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestClientIPTrustsOnlyProxies(t *testing.T) {
 	if got := l.clientIP(r); got.String() != "203.0.113.50" {
 		t.Fatalf("untrusted peer: got %v", got)
 	}
-	r.RemoteAddr = "10.0.0.200:1234"
+	r.RemoteAddr = "10.20.30.200:1234"
 	if got := l.clientIP(r); got.String() != "203.0.113.9" {
 		t.Fatalf("trusted peer: got %v, want last hop", got)
 	}

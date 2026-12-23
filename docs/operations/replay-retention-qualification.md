@@ -95,4 +95,4 @@ observed churn and existing thresholds first. Disabling further thinning or
 rolling back the binary cannot recreate deleted evidence.
 
 Private archive files, packets, manifests and detailed logs stay under
-`/home/onnwee/.local/state/headcount/wave3-20261109T165313Z/`, outside Git.
+`~/.local/state/headcount/wave3-20261109T165313Z/`, outside Git.

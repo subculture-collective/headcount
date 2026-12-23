@@ -11,7 +11,7 @@ asset, the native JavaScript import versioning, rendered pages, health and the
 uncached build marker. No collector or production credential is used in the fixture.
 
 Successful main pushes on Gitea and manual workflow dispatches there receive and
-activate only service `api` in Compose project `headcount` on Kvant. The existing
+activate only service `api` in Compose project `headcount` on the production server. The existing
 collector, database, volume and backup service retain their native procedures.
 The image still defaults to the collector for those procedures; the reviewed
 API baseline explicitly selects `/usr/local/bin/api`. CI never starts a collector.
@@ -56,12 +56,12 @@ can still verify the original image. After independent live verification, the
 operator adds an image-backed marker check and retains the legacy profile for
 recovery to that original image. Later image rollbacks use their own embedded marker.
 
-The scoped SSH key permits only Kvant's verified LAN/default Docker bridge
+The scoped SSH key permits only the production server's verified LAN/default Docker bridge
 sources, the pinned receiver and the `headcount-api` profile. It refuses a shell
 and collector selection. Gitea stores only `HOMELAB_DEPLOY_KEY`,
 `HOMELAB_KNOWN_HOSTS` and `DEPLOY_TARGET`; the job masks the target host in its
 log. API and collector credentials stay in the existing private
-`/home/onnwee/Work/Subcult/headcount/.env`. The baseline interpolates only the
+`~/Work/Subcult/headcount/.env`. The baseline interpolates only the
 API password and trusted-proxy setting, without loading that file as an API env_file.
 The homelab operator owns key review/rotation on February 3, 2027.
 

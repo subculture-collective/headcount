@@ -14,7 +14,7 @@ The identity was selected on October 19, 2026 from four directions (`studio/stud
 | Header mark | the pack's `logos/mark-glyph.svg` geometry | inline SVG in `web/static/index.html`, coloured by `style.css` |
 | Chart roles, components | this document | `web/static/style.css` |
 
-Files under `web/static/brand/` are generated. To change a colour or a font, edit the pack and export again from the Studio root on Kvant:
+Files under `web/static/brand/` are generated. To change a colour or a font, edit the pack and export again from the Studio root on the production server:
 
 ```sh
 python3 brands/headcount/build.py --export /path/to/headcount/web/static/brand

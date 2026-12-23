@@ -10,7 +10,7 @@ author retention or referenced-context writer activation.
 ## Evidence and irreversible checkpoint
 
 Private evidence lives in
-`/home/onnwee/.local/state/headcount/wave3-20261109T165313Z/`. Keep packet files,
+`~/.local/state/headcount/wave3-20261109T165313Z/`. Keep packet files,
 archive data, IDs and credentials outside Git. The completed qualification
 summary on the PR identifies the exact source/image, fixed-as-of preview,
 protected exports, archive hashes, all-table restore comparison and candidate /
@@ -52,7 +52,7 @@ Do not infer approval from a passing CI run or the existence of this runbook.
 
 ## Activation and measurement
 
-After approval, use the native project at `/home/onnwee/Work/Subcult/headcount`,
+After approval, use the native project at `~/Work/Subcult/headcount`,
 its existing private environment and Compose files, and the retained fleet
 collector override. A release-specific override changes only the collector image
 and adds REPLAY_DETAIL_HOURS=48 and REPLAY_RETENTION_DAYS=7. Compare the privately
@@ -96,5 +96,5 @@ Research packets remain portable without the database; other recovery needs the
 retained backup and would discard observations after its recovery point. A live
 database restore therefore requires a separate decision. Leave additive schema
 and API admission unchanged during collector rollback. Record live verification
-and recovery limits in the canonical Kvant operations report, and remove only
+and recovery limits in the canonical operations report, and remove only
 owned temporary containers/volumes/networks after qualification.

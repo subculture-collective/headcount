@@ -54,7 +54,7 @@ in #25 covers new referenced writes and context cleanup. The already approved
 
 ## Scoped activation
 
-Use the native project `/home/onnwee/Work/Subcult/headcount`, its existing private
+Use the native project `~/Work/Subcult/headcount`, its existing private
 `.env` and Compose files, and the retained fleet/retention overrides. Preserve its
 existing staged Compose work and deployment receipts. Build from the qualified
 source checkout, never from the older native working tree.
@@ -67,7 +67,7 @@ seven days. Raw cadence, author retention, schema and maintenance settings retai
 their recorded values.
 
 The reviewed private release override is
-`/home/onnwee/.local/state/headcount/context-release-20261109T205415Z/collector-release.override.json`.
+`~/.local/state/headcount/context-release-20261109T205415Z/collector-release.override.json`.
 The matching normal rollback override is `collector-rollback.override.json` in
 that same directory. They resolve immutable image IDs; tags alone are insufficient.
 The qualification record on the operational PR identifies the final source head,
@@ -77,17 +77,17 @@ The activation command, after the checkpoint and baseline guards, is:
 
 ```sh
 docker compose \
-  --project-directory /home/onnwee/Work/Subcult/headcount \
-  --env-file /home/onnwee/Work/Subcult/headcount/.env \
-  -f /home/onnwee/Work/Subcult/headcount/compose.yaml \
-  -f /home/onnwee/.local/state/fleet-repairs-20261109/headcount-collector.override.json \
-  -f /home/onnwee/.local/state/headcount/wave3-20261109T165313Z/collector-release.override.json \
-  -f /home/onnwee/.local/state/headcount/context-release-20261109T205415Z/collector-release.override.json \
+  --project-directory ~/Work/Subcult/headcount \
+  --env-file ~/Work/Subcult/headcount/.env \
+  -f ~/Work/Subcult/headcount/compose.yaml \
+  -f ~/.local/state/fleet-repairs-20261109/headcount-collector.override.json \
+  -f ~/.local/state/headcount/wave3-20261109T165313Z/collector-release.override.json \
+  -f ~/.local/state/headcount/context-release-20261109T205415Z/collector-release.override.json \
   up -d --no-deps --no-build --pull never collector
 ```
 
 Normal rollback uses the same command, replacing only the final override with
-`/home/onnwee/.local/state/headcount/context-release-20261109T205415Z/collector-rollback.override.json`.
+`~/.local/state/headcount/context-release-20261109T205415Z/collector-rollback.override.json`.
 The rollback override retains 48-hour/seven-day retention and disables referenced
 writes; the older emergency stop-pruning override is a different recovery action.
 
@@ -134,7 +134,7 @@ Disabling referenced writes does not itself expire contexts or restore deleted
 history. To stop pruning and GC in an emergency, the existing retention recovery
 procedure sets outer retention to zero in a separately recorded scoped restart.
 
-Record activation/live verification and any recovery in canonical Machinum Kvant
+Record activation/live verification and any recovery in the private operations
 notes, with the private receipt root and hashes. Retain backups, protected exports
 and rollback images; clean up only owned fixture containers, anonymous volumes and
 networks after qualification.

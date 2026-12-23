@@ -11,7 +11,7 @@ RUN if [ "$SOURCE_REVISION" != unknown ]; then \
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/...
 
 FROM alpine:3.22
-# The Kvant runner shares one build cache: without a per-revision argument
+# The CI runner shares one build cache: without a per-revision argument
 # before it, the package layer below is reused until its RUN text changes.
 ARG SOURCE_REVISION=unknown
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 app
